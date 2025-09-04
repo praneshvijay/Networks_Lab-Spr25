@@ -1,0 +1,119 @@
+Assignment 4  
+Emulating End-to-End Reliable Flow Control over Unreliable Communication Channels  
+  
+B Pranesh Vijay - 22CS10013  
+  
+-----------------------------------------------------------------------------------------------------
+Average number of transmissions:
+  
+Using a 103 KB file, a total of 202 messages were transmitted, and the average number of 
+transmissions per message was evaluated for varying drop probabilities (p).
+
+    ------------------------------------------------------------------------------------
+    | Value of P    | Number of messages sent | Average number of transmissions/message|
+    |---------------|-------------------------|----------------------------------------|
+    | 0.05          | 264                     | 1.31                                   |
+    | 0.1           | 318                     | 1.57                                   |
+    | 0.15          | 333                     | 1.65                                   |
+    | 0.2           | 343                     | 1.70                                   |
+    | 0.25          | 392                     | 1.94                                   |
+    | 0.3           | 450                     | 2.23                                   |
+    | 0.35          | 482                     | 2.39                                   |
+    | 0.4           | 565                     | 2.80                                   |
+    | 0.45          | 680                     | 3.36                                   |
+    | 0.5           | 702                     | 3.48                                   |
+    ------------------------------------------------------------------------------------
+
+------------------------------------------------------------------------------------------------------
+  
+Data structures used:  
+  
+struct wnd:
+    - A structure to manage sequence windows for the socket.  
+    - size: The current size of the window.
+    - seqno: Array showing the sequence numbers of messages not yet ACKed at the same position as in the respective buffers. 
+             If no message is present, it's set to -1.
+  
+struct ktp_socket:
+    - Main structure for managing a KTP socket. 
+    - sockfd: Stores the corresponding UDP socket ID underlying the KTP socket.
+    - pid: Stores the process ID to which the socket is allocated.
+    - allocated: Indicates whether this socket is allocated to some process.
+    - nospace: Flag to specify that an ACK with window size 0 was sent last.
+    - src_ip: Stores the source IP address.
+    - dest_ip: Stores the destination IP address.
+    - src_port: Stores the source port.
+    - dest_port: Stores the destination port.
+    - sendbuffer: Send buffer to store messages before they are sent to the network.
+    - recvbuffer: Receive buffer to store messages before giving them to the user.
+    - sendlen: Length of each message to be sent (indicates how many bytes to copy).
+    - recvlen: Length of each received message (indicates how many bytes to copy).
+    - swnd: Structure to store the send window information.
+    - rwnd: Structure to store the receive window information.
+    - nextseqno: Next sequence number of the message to be sent.
+    - expectseqno: Next expected sequence number in the k_recvfrom call.
+    - send_timer: Array to store the send timings of each message.
+    - recv_status: Structure to store the receive status of messages (0: delivered to user, n: yet to be delivered with seq no.).
+    - swnd_ptr: Starting and ending index of send window.
+    - rwnd_ptr: Starting, ending index of receive window, and sequence number of the last message given to the user.
+    - send_count: Number of messages sent.
+  
+struct ktp_sockinfo:
+    - Used in k_socket, k_bind, and k_close calls.  
+    - sockfd: Socket ID to operate on.
+    - src_ip: Source IP to bind the UDP socket to.
+    - src_port: Source port to bind the UDP socket to.
+    - error: Error flag set to 1 if an error is detected in any of the calls.
+   
+------------------------------------------------------------------------------------  
+| Constant         | Value | Description                                           |
+|------------------|-------|-------------------------------------------------------|
+| SOCK_KTP         | 1     | Socket type for KTP sockets.                          |
+| MAX_SOCKETS      | 10    | Maximum number of sockets that can be created.        |
+| T                | 5     | Timeout value in seconds.                             |
+| P                | 0.5   | Default drop probability for simulating network loss. |
+| SWND             | 10    | Sender window size.                                   |
+| RWND             | 10    | Receiver window size.                                 |
+| MAX_MSG          | 512   | Maximum message size.                                 |
+| MAX_SEQNO        | 256   | Maximum sequence number.                              |
+| MAX_WND          | 10    | Maximum window size.                                  |
+| ENOSPACE         | 124   | Error code for no space available.                    |
+| ENOTBOUND        | 125   | Error code for socket not bound.                      |
+| ENOMESSAGE       | 126   | Error code for no message available.                  |
+------------------------------------------------------------------------------------
+  
+Functions  
+  
+Semaphore Operations  
+  
+
+void semwait(int semid, int whichsem)
+    - Waits on the specified semaphore.
+
+void semsignal(int semid, int whichsem)
+    - Signals the specified semaphore.
+  
+Signal Handling  
+    
+void sigint_handler(int sig)
+    - Handler for the SIGINT signal to clean up shared memory and semaphores before termination.
+  
+Socket Operations  
+  
+int k_socket(int domain, int type, int protocol)
+    - Creates a new KTP socket. Returns the free index according to the shared memory and creates an underlying UDP socket.
+  
+int k_bind(int sockfd, char* src_ip, int src_port, char* dest_ip, int dest_port)
+    - Binds a socket to a specified source IP and port, and stores destination IP and port. Returns 0 on success, -1 on error with errno set.
+  
+int k_close(int sockfd)
+    - Closes the KTP socket (and underlying UDP socket) and deallocates resources. Returns 0 on success, -1 on error.
+
+ssize_t k_sendto(int sockfd, const void *buf, size_t len, int flags, const struct sockaddr *dest_addr, socklen_t addrlen)
+    - Sends data through the socket after verifying destination. Returns the number of bytes sent or -1 on error with errno set.
+  
+ssize_t k_recvfrom(int sockfd, void *buf, size_t len, int flags, struct sockaddr *src_addr, socklen_t addrlen)
+    - Receives data from the socket. Returns the number of bytes received or -1 on error.
+
+int dropMessage(float _p)
+    - Randomly drops messages to simulate real-life network conditions based on probability p.
